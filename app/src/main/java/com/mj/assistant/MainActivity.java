@@ -620,4 +620,3 @@ public class MainActivity extends Activity {
                 pm.queryIntentActivities(intent, 0);
 
            
-        
