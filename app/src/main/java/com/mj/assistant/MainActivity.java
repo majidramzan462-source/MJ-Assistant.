@@ -546,5 +546,55 @@ public class MainActivity extends Activity {
             double result = factor();
 
             while (true) {
-                if (eat('*')) result *= factor();
-                e
+                if (eat('*')) {
+                    result *= factor();
+                } else if (eat('/')) {
+                    double divisor = factor();
+                    if (divisor == 0) {
+                        throw new ArithmeticException("Division by zero");
+                    }
+                    result /= divisor;
+                } else if (eat('%')) {
+                    double divisor = factor();
+                    if (divisor == 0) {
+                        throw new ArithmeticException("Division by zero");
+                    }
+                    result %= divisor;
+                } else {
+                    return result;
+                }
+            }
+        }
+
+        double factor() {
+            if (eat('+')) return factor();
+            if (eat('-')) return -factor();
+
+            double result;
+            int start = position;
+
+            if (eat('(')) {
+                result = expression();
+                if (!eat(')')) {
+                    throw new RuntimeException("Missing closing bracket");
+                }
+            } else if ((current >= '0' && current <= '9')
+                    || current == '.') {
+
+                while ((current >= '0' && current <= '9')
+                        || current == '.') {
+                    next();
+                }
+
+                result = Double.parseDouble(
+                    expression.substring(start, position)
+                );
+            } else {
+                throw new RuntimeException("Number expected");
+            }
+
+            return result;
+        }
+    }
+}
+
