@@ -1,562 +1,342 @@
 
 package com.mj.assistant;
 
-import android.Manifest;
 import android.app.Activity;
-import android.os.Bundle;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.net.Uri;
+import android.os.Bundle;
+import android.os.Build;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.net.Uri;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 
 import java.util.*;
-import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 
 public class MainActivity extends Activity {
 
-    private TextToSpeech tts;
-    private boolean ttsReady = false;
-    private EditText input;
-    private TextView chat;
-    private ScrollView scroll;
+    LinearLayout root, chatLayout;
+    ScrollView scrollView;
+    EditText input;
+    TextToSpeech tts;
+    boolean speechReady = false;
 
-    private static final int VOICE_REQUEST = 100;
-    private static final int MIC_PERMISSION = 101;
-
-    private final ArrayList<String> conversation = new ArrayList<>();
+    final int VOICE_REQUEST = 101;
+    final int BG_REQUEST = 102;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        buildInterface();
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true;
+                speechReady = true;
                 tts.setLanguage(Locale.US);
             }
         });
 
-        buildInterface();
+        addMessage("MJ Assistant", "Hello! I am MJ Assistant 3.0. How can I help?");
     }
 
-    private void buildInterface() {
-        LinearLayout root = new LinearLayout(this);
+    void buildInterface() {
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(16, 24, 16, 14);
-        root.setBackgroundColor(Color.rgb(8, 13, 28));
+        root.setPadding(16, 16, 16, 12);
+        root.setBackgroundColor(Color.rgb(12, 16, 29));
 
-        TextView heading = new TextView(this);
-        heading.setText("MJ ASSISTANT");
-        heading.setTextColor(Color.CYAN);
-        heading.setTextSize(27);
-        heading.setGravity(Gravity.CENTER);
-        heading.setTypeface(null, Typeface.BOLD);
-        root.addView(heading);
+        TextView title = new TextView(this);
+        title.setText("MJ ASSISTANT");
+        title.setTextColor(Color.rgb(0, 220, 255));
+        title.setTextSize(27);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
 
-        TextView status = new TextView(this);
-        status.setText("VERSION 3.0  |  HYBRID EDITION");
-        status.setTextColor(Color.LTGRAY);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(0, 6, 0, 18);
-        root.addView(status);
+        TextView version = new TextView(this);
+        version.setText("VERSION 3.0 | OFFLINE + WEB");
+        version.setTextColor(Color.LTGRAY);
+        version.setGravity(Gravity.CENTER);
+        version.setTextSize(12);
+        root.addView(version);
 
-        scroll = new ScrollView(this);
-        chat = new TextView(this);
-        chat.setTextColor(Color.WHITE);
-        chat.setTextSize(16);
-        chat.setPadding(12, 12, 12, 12);
-        chat.setText(
-            "MJ Assistant 3.0\n\n" +
-            "Hello! I'm ready for your commands.\n" +
-            "Type HELP to explore my features.\n\n"
-        );
+        scrollView = new ScrollView(this);
+        LinearLayout.LayoutParams scrollParams =
+            new LinearLayout.LayoutParams(-1, 0, 1);
 
-        scroll.addView(chat);
-        root.addView(scroll,
-            new LinearLayout.LayoutParams(
-                -1, 0, 1
-            )
-        );
+        chatLayout = new LinearLayout(this);
+        chatLayout.setOrientation(LinearLayout.VERTICAL);
+        chatLayout.setPadding(4, 12, 4, 12);
+        scrollView.addView(chatLayout);
+        root.addView(scrollView, scrollParams);
 
         input = new EditText(this);
         input.setSingleLine(true);
-        input.setTextColor(Color.WHITE);
+        input.setHint("Ask MJ Assistant...");
         input.setHintTextColor(Color.GRAY);
-        input.setHint("Ask MJ anything...");
-        input.setPadding(12, 12, 12, 12);
+        input.setTextColor(Color.WHITE);
+        input.setBackgroundColor(Color.rgb(35, 42, 58));
         root.addView(input);
 
-        Button send = createButton("SEND");
-        Button voice = createButton("🎙 VOICE");
-        Button help = createButton("HELP");
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
 
-        root.addView(send);
-        root.addView(voice);
-        root.addView(help);
+        Button send = makeButton("SEND");
+        Button voice = makeButton("VOICE");
+        Button help = makeButton("HELP");
 
-        send.setOnClickListener(v -> {
-            String message = input.getText().toString().trim();
-            if (!message.isEmpty()) {
-                input.setText("");
-                respond(message);
-            }
-        });
+        buttons.addView(send, new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(voice, new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(help, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(buttons);
 
+        Button background = makeButton("START BACKGROUND MODE");
+        root.addView(background);
+
+        Button stop = makeButton("STOP BACKGROUND MODE");
+        root.addView(stop);
+
+        send.setOnClickListener(v -> sendMessage());
         voice.setOnClickListener(v -> startVoice());
+        help.setOnClickListener(v -> showHelp());
 
-        help.setOnClickListener(v ->
-            respond("help")
-        );
+        background.setOnClickListener(v -> startBackground());
+        stop.setOnClickListener(v -> stopBackground());
 
         setContentView(root);
     }
 
-    private Button createButton(String text) {
+    Button makeButton(String text) {
         Button button = new Button(this);
         button.setText(text);
         button.setTextColor(Color.WHITE);
-        button.setBackgroundColor(Color.rgb(15, 95, 155));
+        button.setBackgroundColor(Color.rgb(22, 105, 160));
         return button;
     }
 
-    private void addMessage(String sender, String message) {
-        chat.append("\n" + sender + ": " + message + "\n");
-        scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
-    }
+    void addMessage(String sender, String message) {
+        TextView text = new TextView(this);
+        text.setText(sender + "\n" + message);
+        text.setTextColor(Color.WHITE);
+        text.setTextSize(15);
+        text.setPadding(12, 10, 12, 10);
+        text.setBackgroundColor(
+            sender.equals("You")
+                ? Color.rgb(35, 65, 90)
+                : Color.rgb(32, 39, 56)
+        );
 
-    private void reply(String message) {
-        addMessage("MJ", message);
+        LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, 5, 0, 5);
+        chatLayout.addView(text, params);
 
-        if (ttsReady && tts != null) {
-            tts.speak(
-                message,
-                TextToSpeech.QUEUE_FLUSH,
-                null,
-                "mj_reply"
-            );
-        }
-    }
-
-    private void respond(String original) {
-        addMessage("YOU", original);
-
-        String m = original.toLowerCase(Locale.ROOT).trim();
-
-        // GREETINGS
-
-        if (matches(m, "hi", "hello", "hey", "salam",
-                "assalamualaikum", "aoa")) {
-
-            if (m.contains("salam") || m.equals("aoa")) {
-                reply("Wa Alaikum Assalam! Welcome back. What's the mission?");
-            } else {
-                reply("Hey! MJ Assistant is online. What's happening?");
-            }
-            return;
-        }
-
-        if (m.contains("how are you") ||
-                m.contains("kya haal hai")) {
-            reply("I'm running smoothly! Tum sunao, kya haal hai?");
-            return;
-        }
-
-        if (m.contains("good morning")) {
-            reply("Good morning! Let's make today productive!");
-            return;
-        }
-
-        if (m.contains("good night")) {
-            reply("Good night! Rest well and keep learning!");
-            return;
-        }
-
-        if (m.contains("thank you") ||
-                m.equals("thanks") || m.equals("shukriya")) {
-            reply("You're welcome! Koi baat nahi!");
-            return;
-        }
-
-        if (m.equals("bye") || m.contains("goodbye")) {
-            reply("Goodbye! MJ Assistant standing by.");
-            return;
-        }
-
-        // IDENTITY
-
-        if (m.contains("your name")) {
-            reply("My name is MJ Assistant, your futuristic digital assistant.");
-            return;
-        }
-
-        if (m.contains("who created you")) {
-            reply("I was created by Abdul Majid. MJ Assistant reporting!");
-            return;
-        }
-
-        if (m.contains("what can you do") || m.equals("help")) {
-            showHelp();
-            return;
-        }
-
-        // TIME AND DATE
-
-        if (m.contains("time")) {
-            reply("The current phone time is " +
-                DateFormat.getTimeInstance().format(new Date()));
-            return;
-        }
-
-        if (m.contains("date") || m.contains("today's date")) {
-            reply("Today's date is " +
-                DateFormat.getDateInstance().format(new Date()));
-            return;
-        }
-
-        // JOKES
-
-        if (m.contains("joke") || m.contains("mazak")) {
-            tellJoke();
-            return;
-        }
-
-        // ROASTS
-
-        if (m.contains("roast")) {
-            tellRoast();
-            return;
-        }
-
-        // STORIES
-
-        if (m.contains("story") || m.contains("kahani")) {
-            tellStory();
-            return;
-        }
-
-        // MATH
-
-        if (m.startsWith("calculate ")) {
-            calculate(original.substring(10).trim());
-            return;
-        }
-
-        if (m.startsWith("solve ")) {
-            calculate(original.substring(6).trim());
-            return;
-        }
-
-        if (m.startsWith("what is ")) {
-            String expression = original.substring(8).trim();
-            if (looksLikeMath(expression)) {
-                calculate(expression);
-                return;
-            }
-        }
-
-        // INSTAGRAM SEARCH
-
-        if (m.startsWith("open instagram and search ")) {
-            String query = original.substring(
-                "open instagram and search ".length()
-            ).trim();
-
-            searchInstagram(query);
-            return;
-        }
-
-        if (m.startsWith("search instagram for ")) {
-            String query = original.substring(
-                "search instagram for ".length()
-            ).trim();
-
-            searchInstagram(query);
-            return;
-        }
-
-        if (m.startsWith("search ") && m.contains(" on instagram")) {
-            String query = original.substring(7)
-                .replaceAll("(?i)\\s+on instagram", "").trim();
-
-            searchInstagram(query);
-            return;
-        }
-
-        // YOUTUBE SEARCH
-
-        if (m.startsWith("search youtube for ")) {
-            String query = original.substring(
-                "search youtube for ".length()
-            ).trim();
-
-            searchYouTube(query);
-            return;
-        }
-
-        // GENERAL WEB SEARCH
-
-        if (m.startsWith("search ")) {
-            searchWeb(original.substring(7).trim());
-            return;
-        }
-
-        if (m.startsWith("find information about ")) {
-            searchWeb(original.substring(23).trim());
-            return;
-        }
-
-        // APP LAUNCHING
-
-        if (m.startsWith("open ")) {
-            openApp(original.substring(5).trim());
-            return;
-        }
-
-        // OFFLINE KNOWLEDGE
-
-        String knowledge = Knowledge.answer(m);
-
-        if (knowledge != null) {
-            reply(knowledge);
-            return;
-        }
-
-        // URDU CONVERSATION
-
-        if (m.contains("mujhe samajh nahi aaya")) {
-            reply("Koi baat nahi! Main dobara asaan alfaaz mein samjha sakta hoon.");
-            return;
-        }
-
-        if (m.contains("tum kya kar rahe ho")) {
-            reply("Main tumhare next command ka intezar kar raha hoon!");
-            return;
-        }
-
-        if (m.contains("mujhe science sikhao")) {
-            reply("Science ki branches hain Biology, Physics aur Chemistry. Kis topic se shuru karein?");
-            return;
-        }
-
-        // FALLBACK
-
-        reply(
-            "I don't have an offline answer for that yet. " +
-            "Say SEARCH followed by your question to look it up online."
+        scrollView.post(() ->
+            scrollView.fullScroll(View.FOCUS_DOWN)
         );
     }
 
-    private boolean matches(String text, String... words) {
-        for (String word : words) {
-            if (text.equals(word)) return true;
+    void sendMessage() {
+        String message = input.getText().toString().trim();
+
+        if (message.isEmpty()) return;
+
+        addMessage("You", message);
+        input.setText("");
+
+        String answer = respond(message);
+        addMessage("MJ Assistant", answer);
+        speak(answer);
+    }
+
+    String respond(String message) {
+        String q = message.toLowerCase(Locale.ROOT).trim();
+
+        if (q.matches("hi|hello|hey|salam|aoa|assalamualaikum")) {
+            return "Hello! MJ Assistant is ready. What are we learning today?";
         }
-        return false;
-    }
 
-    private void showHelp() {
-        reply(
-            "Here are some commands. " +
-            "Say hello, tell me a joke, tell me a story, roast me, " +
-            "calculate 25 plus 10, open YouTube, open Instagram, " +
-            "search Minecraft, search Instagram for Minecraft, " +
-            "or ask me about science, countries and mathematics."
-        );
-    }
+        if (q.contains("how are you")) {
+            return "I am operating normally! How can I help?";
+        }
 
-    // JOKE SYSTEM
+        if (q.contains("good morning")) return "Good morning! Have a great day!";
+        if (q.contains("good night")) return "Good night! Rest well.";
+        if (q.contains("thank")) return "You're welcome!";
+        if (q.equals("bye")) return "Goodbye! See you next time.";
 
-    private void tellJoke() {
-        String[] jokes = {
-            "Why did the computer go to the doctor? It had a virus!",
-            "Why was the phone wearing glasses? It lost its contacts!",
-            "Why did the robot go on holiday? It needed to recharge!",
-            "What is a computer's favourite snack? Microchips!",
-            "Why was the maths book sad? It had too many problems!",
-            "Why did the student eat his homework? The teacher said it was a piece of cake!"
-        };
+        if (q.contains("your name")) return "I am MJ Assistant 3.0.";
+        if (q.contains("who made you") || q.contains("your creator"))
+            return "I was created as the MJ Assistant project by Abdul Majid.";
 
-        reply(jokes[new Random().nextInt(jokes.length)]);
-    }
+        if (q.equals("help") || q.contains("what can you do"))
+            return helpText();
 
-    // ROAST SYSTEM
+        if (q.contains("time")) {
+            return "Current time: " +
+                new SimpleDateFormat("hh:mm a", Locale.getDefault())
+                    .format(new Date());
+        }
 
-    private void tellRoast() {
-        String[] roasts = {
-            "Your Wi-Fi has a stronger connection than your brain right now!",
-            "You're not lazy. You're on energy-saving mode!",
-            "Even Google needs a moment to understand you!",
-            "Your homework has started missing you!",
-            "Your phone battery works harder than you!",
-            "Your loading screen has more patience than your teacher!"
-        };
+        if (q.contains("date") || q.contains("today's date")) {
+            return "Today's date: " +
+                new SimpleDateFormat("EEEE, dd MMMM yyyy",
+                    Locale.getDefault()).format(new Date());
+        }
 
-        reply(roasts[new Random().nextInt(roasts.length)]);
-    }
+        if (q.contains("joke")) {
+            String[] jokes = {
+                "Why did the computer go to the doctor? It had a virus!",
+                "Why was the math book sad? It had too many problems!",
+                "What do computers eat? Microchips!",
+                "Why did the phone wear glasses? It lost its contacts!"
+            };
+            return random(jokes);
+        }
 
-    // STORY SYSTEM
+        if (q.contains("roast")) {
+            String[] roasts = {
+                "Your Wi-Fi has more connection than your brain today!",
+                "You are still buffering!",
+                "Even a calculator needs time to understand you!"
+            };
+            return random(roasts);
+        }
 
-    private void tellStory() {
-        String[] stories = {
-            "Once there was a young inventor who wanted to build a robot. His first attempt failed. His second attempt failed too. But he kept learning. Eventually he built a machine that could help people. He learned that every great invention begins with curiosity and patience.",
+        if (q.contains("story")) {
+            return "Once there was a curious student who wanted to build an AI assistant. " +
+                "Every day he learned something new. One day, his small project became " +
+                "a powerful learning tool. The lesson? Big projects start with small steps.";
+        }
 
-            "A small village had a problem. Its water supply was unreliable. A student decided to study science and find a solution. He researched water conservation, learned about filtration and worked with his community. Together they improved their water system. One person's curiosity helped an entire village.",
+        if (q.startsWith("calculate ") || q.startsWith("solve ")) {
+            String expression = q.startsWith("calculate ")
+                ? q.substring(10) : q.substring(6);
 
-            "There was a young explorer who wanted to discover the stars. Every night he studied the sky and wrote down what he observed. He learned about planets, galaxies and gravity. His journey taught him that knowledge has no finish line. Every answer creates another interesting question."
-        };
+            try {
+                double result = new Calculator(expression).parse();
+                return "Answer: " + result;
+            } catch (Exception e) {
+                return "I couldn't understand that calculation. Try: calculate 25 * 4";
+            }
+        }
 
-        reply(stories[new Random().nextInt(stories.length)]);
-    }
+        if (q.startsWith("open ")) {
+            String app = q.substring(5).trim();
 
-    // CALCULATOR
-
-    private boolean looksLikeMath(String expression) {
-        return expression.matches("[0-9.()+*/%\\- ]+");
-    }
-
-    private void calculate(String expression) {
-        try {
-            double result = new Calculator(expression).parse();
-
-            if (Double.isNaN(result) || Double.isInfinite(result)) {
-                reply("That calculation has no valid result.");
-            } else {
-                reply("The answer is " + result);
+            if (app.startsWith("website ")) {
+                String site = app.substring(8).trim();
+                if (!site.startsWith("http")) site = "https://" + site;
+                openUrl(site);
+                return "Opening website: " + site;
             }
 
-        } catch (Exception e) {
-            reply("I couldn't calculate that. Example: calculate 25 + 75");
+            return openApp(app);
         }
+
+        if (q.startsWith("search instagram for ")) {
+            String term = q.substring(21).trim();
+            openUrl("https://www.instagram.com/explore/search/keyword/?q="
+                + Uri.encode(term));
+            return "Opening Instagram search in your browser.";
+        }
+
+        if (q.startsWith("search youtube for ")) {
+            String term = q.substring(19).trim();
+            openUrl("https://www.youtube.com/results?search_query="
+                + Uri.encode(term));
+            return "Searching YouTube for " + term;
+        }
+
+        if (q.startsWith("search ")) {
+            String term = q.substring(7).trim();
+            openUrl("https://www.google.com/search?q=" + Uri.encode(term));
+            return "Searching the web for " + term;
+        }
+
+        if (q.startsWith("who is ") || q.startsWith("latest ")) {
+            openUrl("https://www.google.com/search?q=" + Uri.encode(message));
+            return "I opened a web search for the latest information.";
+        }
+
+        String knowledge = Knowledge.answer(q);
+        if (knowledge != null) return knowledge;
+
+        if (q.startsWith("what is ")) {
+            String topic = q.substring(8).trim();
+            String answer = Knowledge.answer(topic);
+            if (answer != null) return answer;
+        }
+
+        return "I don't have that answer in my offline knowledge yet. " +
+            "Try asking a simpler question or type 'search " + message + "' " +
+            "to look it up online.";
     }
 
-    // INSTAGRAM SEARCH
+    String helpText() {
+        return "I can help with:\n" +
+            "• Greetings and conversation\n" +
+            "• Jokes, roasts and stories\n" +
+            "• General knowledge and science\n" +
+            "• Basic mathematics\n" +
+            "• Time and date\n" +
+            "• Opening installed apps\n" +
+            "• Browser and YouTube searches\n" +
+            "• Voice input and spoken replies\n" +
+            "• Background service notification\n\n" +
+            "Try: What is gravity?\n" +
+            "Try: calculate 50 * 20\n" +
+            "Try: search Pakistan history";
+    }
 
-    private void searchInstagram(String query) {
-        if (query.isEmpty()) {
-            reply("What should I search for on Instagram?");
-            return;
-        }
+    void showHelp() {
+        addMessage("MJ Assistant", helpText());
+    }
 
+    void openUrl(String url) {
         try {
-            Uri uri = Uri.parse(
-                "https://www.instagram.com/explore/search/keyword/?q=" +
-                Uri.encode(query)
-            );
-
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             startActivity(intent);
-            reply("Opening Instagram search for " + query);
-
         } catch (Exception e) {
-            reply("I couldn't open Instagram search.");
+            addMessage("MJ Assistant", "Unable to open this link.");
         }
     }
 
-    // YOUTUBE SEARCH
-
-    private void searchYouTube(String query) {
-        try {
-            Uri uri = Uri.parse(
-                "https://www.youtube.com/results?search_query=" +
-                Uri.encode(query)
-            );
-
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-            reply("Searching YouTube for " + query);
-
-        } catch (Exception e) {
-            reply("I couldn't open YouTube search.");
-        }
-    }
-
-    // GOOGLE SEARCH
-
-    private void searchWeb(String query) {
-        if (query.isEmpty()) {
-            reply("What should I search for?");
-            return;
-        }
-
-        try {
-            Uri uri = Uri.parse(
-                "https://www.google.com/search?q=" +
-                Uri.encode(query)
-            );
-
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-            reply("Searching the web for " + query);
-
-        } catch (Exception e) {
-            reply("I couldn't open web search.");
-        }
-    }
-
-    // APP LAUNCHER
-
-    private void openApp(String name) {
-        String target = name.toLowerCase(Locale.ROOT);
-
-        if (target.contains("instagram")) target = "instagram";
-        if (target.contains("youtube")) target = "youtube";
-        if (target.contains("chrome")) target = "chrome";
-        if (target.contains("camera")) target = "camera";
-        if (target.contains("settings")) target = "settings";
-        if (target.contains("whatsapp")) target = "whatsapp";
-
+    String openApp(String name) {
+        PackageManager pm = getPackageManager();
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(Intent.CATEGORY_LAUNCHER);
 
-        PackageManager pm = getPackageManager();
-
-        List<ResolveInfo> apps =
+        List<android.content.pm.ResolveInfo> apps =
             pm.queryIntentActivities(intent, 0);
 
-        for (ResolveInfo app : apps) {
-            String label = app.loadLabel(pm).toString()
-                .toLowerCase(Locale.ROOT);
+        for (android.content.pm.ResolveInfo app : apps) {
+            String label = app.loadLabel(pm).toString().toLowerCase();
 
-            if (label.contains(target)) {
+            if (label.contains(name.toLowerCase())) {
                 Intent launch = pm.getLaunchIntentForPackage(
                     app.activityInfo.packageName
                 );
 
                 if (launch != null) {
                     startActivity(launch);
-                    reply("Opening " + label);
-                    return;
+                    return "Opening " + app.loadLabel(pm);
                 }
             }
         }
 
-        reply("I couldn't find " + name + " on your phone.");
+        return "I couldn't find that installed app.";
     }
 
-    // VOICE INPUT
-
-    private void startVoice() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED) {
-
-            requestPermissions(
-                new String[]{Manifest.permission.RECORD_AUDIO},
-                MIC_PERMISSION
-            );
-            return;
-        }
-
-        launchRecognition();
-    }
-
-    private void launchRecognition() {
+    void startVoice() {
         try {
-            Intent intent = new Intent(
-                RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-            );
+            Intent intent =
+                new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
 
             intent.putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -576,42 +356,17 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, VOICE_REQUEST);
 
         } catch (Exception e) {
-            reply("Voice recognition is unavailable.");
+            addMessage("MJ Assistant", "Voice recognition is unavailable.");
         }
     }
 
     @Override
-    public void onRequestPermissionsResult(
-            int requestCode,
-            String[] permissions,
-            int[] grantResults) {
-
-        super.onRequestPermissionsResult(
-            requestCode, permissions, grantResults
-        );
-
-        if (requestCode == MIC_PERMISSION &&
-                grantResults.length > 0 &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-
-            launchRecognition();
-
-        } else if (requestCode == MIC_PERMISSION) {
-            reply("Microphone permission was not granted.");
-        }
-    }
-
-    @Override
-    protected void onActivityResult(
-            int requestCode,
-            int resultCode,
-            Intent data) {
-
+    protected void onActivityResult(int requestCode, int resultCode,
+                                    Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == VOICE_REQUEST &&
-                resultCode == RESULT_OK &&
-                data != null) {
+            resultCode == RESULT_OK && data != null) {
 
             ArrayList<String> results =
                 data.getStringArrayListExtra(
@@ -619,37 +374,150 @@ public class MainActivity extends Activity {
                 );
 
             if (results != null && !results.isEmpty()) {
-                respond(results.get(0));
+                input.setText(results.get(0));
+                sendMessage();
             }
         }
     }
 
-    // CALCULATOR ENGINE
+    void speak(String message) {
+        if (speechReady && tts != null) {
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "MJ_REPLY");
+        }
+    }
+
+    void startBackground() {
+        try {
+            Intent intent = new Intent(this, AssistantService.class);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+
+            addMessage("MJ Assistant", "Background service started.");
+        } catch (Exception e) {
+            addMessage("MJ Assistant", "Could not start background service.");
+        }
+    }
+
+    void stopBackground() {
+        stopService(new Intent(this, AssistantService.class));
+        addMessage("MJ Assistant", "Background service stopped.");
+    }
+
+    String random(String[] values) {
+        return values[new Random().nextInt(values.length)];
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+        super.onDestroy();
+    }
+
+    static class Knowledge {
+
+        static HashMap<String, String> facts = new HashMap<>();
+
+        static {
+            facts.put("capital of pakistan", "The capital of Pakistan is Islamabad.");
+            facts.put("capital of india", "The capital of India is New Delhi.");
+            facts.put("capital of japan", "The capital of Japan is Tokyo.");
+            facts.put("capital of china", "The capital of China is Beijing.");
+            facts.put("capital of france", "The capital of France is Paris.");
+            facts.put("capital of turkey", "The capital of Turkey is Ankara.");
+            facts.put("capital of saudi arabia", "The capital of Saudi Arabia is Riyadh.");
+            facts.put("capital of united kingdom", "The capital of the UK is London.");
+            facts.put("capital of australia", "The capital of Australia is Canberra.");
+            facts.put("capital of usa", "The capital of the USA is Washington, D.C.");
+
+            facts.put("currency of pakistan", "The currency of Pakistan is the Pakistani Rupee.");
+            facts.put("currency of india", "The currency of India is the Indian Rupee.");
+            facts.put("currency of japan", "The currency of Japan is the Yen.");
+            facts.put("currency of usa", "The currency of the USA is the US Dollar.");
+            facts.put("currency of china", "The currency of China is the Renminbi (yuan).");
+
+            facts.put("founder of pakistan", "Quaid-e-Azam Muhammad Ali Jinnah is regarded as the founder of Pakistan.");
+            facts.put("largest ocean", "The Pacific Ocean is the largest ocean.");
+            facts.put("largest planet", "Jupiter is the largest planet in our solar system.");
+            facts.put("smallest planet", "Mercury is the smallest planet in our solar system.");
+            facts.put("red planet", "Mars is known as the Red Planet.");
+            facts.put("planets", "There are eight recognized planets in our solar system.");
+
+            facts.put("human heart", "The human heart pumps blood throughout the body.");
+            facts.put("photosynthesis", "Photosynthesis is the process by which plants use light energy to make food.");
+            facts.put("gravity", "Gravity is the force of attraction between objects that have mass.");
+            facts.put("mitochondria", "Mitochondria help produce usable energy inside cells.");
+            facts.put("atom", "An atom is a basic unit of an element.");
+            facts.put("cell", "A cell is the basic structural and functional unit of life.");
+            facts.put("biology", "Biology is the scientific study of living organisms.");
+            facts.put("physics", "Physics studies matter, energy, motion and forces.");
+            facts.put("chemistry", "Chemistry studies substances and how they change.");
+            facts.put("astronomy", "Astronomy studies objects and phenomena in space.");
+
+            facts.put("water formula", "The chemical formula of water is H2O.");
+            facts.put("speed of light", "Light travels in a vacuum at about 300,000 kilometres per second.");
+            facts.put("boiling point of water", "At standard atmospheric pressure, water boils at 100°C.");
+            facts.put("freezing point of water", "At standard atmospheric pressure, water freezes at 0°C.");
+
+            facts.put("newton", "Isaac Newton was a scientist known for his laws of motion and universal gravitation.");
+            facts.put("first man on moon", "Neil Armstrong was the first person to walk on the Moon.");
+            facts.put("telephone inventor", "Alexander Graham Bell is commonly credited with inventing the telephone.");
+
+            facts.put("noun", "A noun is a word that names a person, place, thing or idea.");
+            facts.put("verb", "A verb expresses an action or state.");
+            facts.put("adjective", "An adjective describes a noun.");
+            facts.put("pronoun", "A pronoun is used instead of a noun.");
+            facts.put("percentage", "Percentage means a number expressed out of 100.");
+            facts.put("integer", "An integer is a whole number, its negative, or zero.");
+            facts.put("fraction", "A fraction represents part of a whole.");
+            facts.put("democracy", "Democracy is a system in which people participate in choosing their government.");
+        }
+
+        static String answer(String q) {
+            q = q.toLowerCase(Locale.ROOT).trim();
+
+            if (facts.containsKey(q)) return facts.get(q);
+
+            for (String key : facts.keySet()) {
+                if (q.equals("what is " + key) ||
+                    q.equals("tell me about " + key) ||
+                    q.equals(key + " meaning")) {
+                    return facts.get(key);
+                }
+            }
+
+            return null;
+        }
+    }
 
     static class Calculator {
 
-        private final String expression;
-        private int position = -1;
-        private int current;
+        String expression;
+        int position = -1;
+        int current;
 
         Calculator(String expression) {
             this.expression = expression.replace(" ", "");
         }
 
-        private void next() {
-            position++;
-            current = position < expression.length()
+        void next() {
+            current = (++position < expression.length())
                 ? expression.charAt(position) : -1;
         }
 
-        private boolean eat(int character) {
+        boolean eat(int character) {
             while (current == ' ') next();
 
             if (current == character) {
                 next();
                 return true;
             }
-
             return false;
         }
 
@@ -658,37 +526,25 @@ public class MainActivity extends Activity {
             double result = expression();
 
             if (position < expression.length()) {
-                throw new RuntimeException("Invalid expression");
+                throw new RuntimeException("Unexpected character");
             }
 
             return result;
         }
 
-        private double expression() {
+        double expression() {
             double result = term();
 
             while (true) {
-                if (eat('+')) {
-                    result += term();
-                } else if (eat('-')) {
-                    result -= term();
-                } else {
-                    return result;
-                }
+                if (eat('+')) result += term();
+                else if (eat('-')) result -= term();
+                else return result;
             }
         }
 
-        private double term() {
+        double term() {
             double result = factor();
 
             while (true) {
-                if (eat('*')) {
-                    result *= factor();
-                } else if (eat('/')) {
-                    double divisor = factor();
-                    if (divisor == 0) {
-                        throw new ArithmeticException("Division by zero");
-                    }
-                    result /= divisor;
-                } else if (eat('%')) {
-                    double divi
+                if (eat('*')) result *= factor();
+                e
